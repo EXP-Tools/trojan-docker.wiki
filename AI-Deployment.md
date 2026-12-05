@@ -1,6 +1,6 @@
 # AI 安装与部署手册
 
-这页供在用户指定服务器上安装、升级或验证 trojan-docker 的 AI 助手使用。代码位于 GitHub，预构建镜像是 `expm02/trojan-docker:latest`。 [GitHub 仓库](https://github.com/EXP-Tools/trojan-docker) · [Docker Hub](https://hub.docker.com/r/expm02/trojan-docker/tags) · [Wiki 首页](https://github.com/EXP-Tools/trojan-docker/wiki)
+这页供在用户指定服务器上安装、升级或验证 trojan-docker 的 AI 助手使用。代码位于 GitHub，`v1.0.0` 对应的预构建镜像是 `expm02/trojan-docker:1.0.0`。 [v1.0.0 Release](https://github.com/EXP-Tools/trojan-docker/releases/tag/v1.0.0) · [Docker Hub](https://hub.docker.com/r/expm02/trojan-docker/tags) · [Wiki 首页](https://github.com/EXP-Tools/trojan-docker/wiki)
 
 ## 开始前确认输入
 
@@ -54,8 +54,8 @@ python3 bin/deploy.py
 ## 更新现有部署
 
 1. 进入原部署目录，用原 Compose 参数查看 `docker compose ps gateway` 和 `docker compose config --images`。记录当前容器的镜像 ID 或摘要，保存原 `.env`、证书和状态卷备份。
-2. 若镜像已是 `expm02/trojan-docker:latest`，用原 Compose 参数执行 `pull gateway`，再执行 `up -d --no-build --wait gateway`。这会在镜像变化时用新镜像重建 `gateway`。
-3. 若当前镜像来自源码构建，添加 `compose.image.yml`，并保留原项目名、文件参数及状态卷。确认 `config --images` 已列出 Docker Hub 镜像，再拉取和启动。 [镜像切换步骤](https://github.com/EXP-Tools/trojan-docker/wiki#从源码构建切换到-docker-hub-镜像)
+2. 若已使用 Docker Hub 镜像，将现有 `gateway` 的镜像引用改为 `expm02/trojan-docker:1.0.0`。用原 Compose 参数执行 `pull gateway`，再执行 `up -d --no-build --wait gateway`。
+3. 若当前镜像来自源码构建，添加 `compose.image.yml`，并保留原项目名、文件参数及状态卷。确认 `config --images` 已列出 `expm02/trojan-docker:1.0.0`，再拉取和启动。 [镜像切换步骤](https://github.com/EXP-Tools/trojan-docker/wiki#从源码构建切换到-docker-hub-镜像)
 
 已有代理用户和证书随原 `state` 卷保留。单密码旧版升级时，首次启动保留原 `.env` 中的代理凭据，让它迁入状态卷。确认原客户端仍可连接后，可将这两项移出 `.env`，改用后台管理。
 
@@ -67,7 +67,7 @@ python3 bin/deploy.py
 docker compose -f compose.hub.yml ps gateway
 container=$(docker compose -f compose.hub.yml ps -q gateway)
 docker inspect --format '{{.Image}}' "$container"
-docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:latest
+docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:1.0.0
 ~~~
 
 - **镜像与容器**。`gateway` 应为 `healthy`，运行容器的镜像 ID 应与本次拉取的镜像 ID 一致。交付时记录 Docker Hub 摘要。
