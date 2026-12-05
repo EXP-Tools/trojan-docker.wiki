@@ -5,6 +5,7 @@
 ## 目录
 
 - [首次部署](#首次部署)
+- [使用 Docker Hub 镜像](#使用-docker-hub-镜像)
 - [登录与账号](#登录与账号)
 - [接入客户端](#接入客户端)
 - [日常管理](#日常管理)
@@ -21,7 +22,7 @@
 | 默认端口 | 用途 |
 | --- | --- |
 | 80 | HTTP 入口与 Let's Encrypt HTTP-01 验证 |
-| 443 | Trojan 客户端入口 |
+| 443 | Trojan 客户端入口，浏览器访问时跳转到管理后台 |
 | 8443 | HTTPS 管理后台 |
 
 使用域名时，先配置 A 或 AAAA 记录。也可以留空域名，直接填写公网 IPv4、IPv6 或两者。自动签发要求所有申报的地址都能从公网访问 TCP 80。
@@ -33,11 +34,13 @@ python3 bin/deploy.py
 docker compose ps
 ~~~
 
-向导会询问证书模式、服务器地址、IPv6-only 选项、端口和两套凭据。密码输入不回显，按回车可随机生成。配置保存在权限为 `600` 的 `.env`。重复运行向导会沿用现有文件。手动配置时可复制 `.env.example`，再运行 `./bin/run.sh` 或 PowerShell 下的 `./bin/run.ps1`。
+新版向导会询问证书模式、服务器地址、IPv6-only 选项、端口和 **Web 管理账号与密码**。密码输入不回显，按回车可随机生成。配置保存在权限为 `600` 的 `.env`。部署成功后，命令行会打印可打开的后台地址。重复运行向导会沿用现有文件，并再次打印管理地址。
+
+新部署的 `.env` 仅包含 Web 管理凭据和服务器设置，代理账号和密码在后台创建。
 
 ### 手动配置示例
 
-向导可完成全部配置。需要手动维护时，在项目根目录执行 `cp .env.example .env`，再修改配置。以下域名是占位符，两套密码也须自行设置。
+向导可完成全部配置。手动维护时，在项目根目录执行 `cp .env.example .env`，再修改配置。请将示例域名和 Web 密码替换成自己的值。
 
 ~~~dotenv
 DOMAIN=proxy.example.com
@@ -47,8 +50,6 @@ CERT_MODE=letsencrypt
 HTTP_PORT=80
 PROXY_PORT=443
 ADMIN_PORT=8443
-PROXY_USERNAME=proxy
-PROXY_PASSWORD='填写独立的代理密码'
 ADMIN_USERNAME=admin
 ADMIN_PASSWORD='填写独立的管理密码'
 ~~~
@@ -64,23 +65,73 @@ docker compose ps
 
 Windows PowerShell 的手动启动命令为 `.\bin\run.ps1`。只需构建镜像时使用 `./bin/build.sh` 或 `.\bin\build.ps1`。改变宿主机 HTTP 端口后，自动签发仍需要公网 TCP 80 转发到验证入口。
 
+## 使用 Docker Hub 镜像
+
+预构建镜像适用于 `linux/amd64`。在独立部署目录保存上面的 `.env` 示例，替换域名和 Web 密码，再把下面的内容保存为 `compose.hub.yml`。这个目录可以直接部署，无需克隆源码。[Docker Hub 镜像及标签](https://hub.docker.com/r/expm02/trojan-docker/tags)
+
+~~~yaml
+services:
+  gateway:
+    image: expm02/trojan-docker:latest
+    init: true
+    restart: unless-stopped
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    env_file: .env
+    ports:
+      - "${HTTP_PORT:-80}:8080"
+      - "${PROXY_PORT:-443}:4443"
+      - "${ADMIN_PORT:-8443}:8443"
+    volumes:
+      - state:/var/lib/trojan-gateway
+      - ./cert:/cert-import:ro
+    tmpfs:
+      - /run/trojan:uid=10001,gid=10001,mode=0700,size=32m
+      - /tmp:uid=10001,gid=10001,mode=0700,size=16m
+    logging:
+      driver: none
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, "http://127.0.0.1:9000/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  state:
+
+networks:
+  default:
+    enable_ipv6: true
+~~~
+
+~~~bash
+chmod 600 .env
+docker compose -f compose.hub.yml pull gateway
+docker compose -f compose.hub.yml up -d --wait
+docker compose -f compose.hub.yml ps
+~~~
+
+用示例中的默认端口部署后，管理地址是 `https://你的域名:8443/`。使用裸 IPv6 时，在地址两侧加方括号，例如 `https://[你的公网IPv6]:8443/`。如果修改了 `ADMIN_PORT`，打开对应的新端口。手动证书按下文放入 `cert/`，Let's Encrypt 模式需要公网 TCP 80 可达。
+
+更新镜像时，在原部署目录重新执行 `pull gateway` 和 `up -d --wait`，继续使用原项目名和命名卷，以保留用户和证书。
+
 ## 登录与账号
 
-构建完成后，打开向导输出的管理地址。IPv6 裸地址写在方括号内，例如 `https://[你的公网IPv6]:8443/`。
+打开管理地址，用 `.env` 中的 `ADMIN_USERNAME` 和 `ADMIN_PASSWORD` 登录。进入「客户端配置 → 代理用户」。
 
-| 配置 | 用途 |
-| --- | --- |
-| `ADMIN_USERNAME` 和 `ADMIN_PASSWORD` | Web 管理后台登录 |
-| `PROXY_USERNAME` | 客户端配置和分享链接的显示名 |
-| `PROXY_PASSWORD` | Trojan 客户端连接代理时使用的密码 |
+1. **创建**。输入用户名称。代理密码可以自己填写，或留空由后台随机生成。每个用户使用独立密码，代理密码与 Web 管理密码必须不同。
+2. **冻结和解冻**。点击该用户的「冻结」，其原有二维码、链接和配置随即无法接入。点击「解冻」后，可用原密码连接。
+3. **删除**。点击「删除」并确认，撤销并移除该用户的密码。如需让对方重新接入，应创建用户并发放新密码。
 
-Web 密码和代理密码必须不同。修改 `.env` 后重新运行启动脚本，容器会读取新配置。请将 `.env`、证书私钥和已导出的客户端配置保留在自己控制的设备上。
+所有代理用户共用同一监听端口，默认 `443`。用户数据保存在状态卷的 `proxy-users.json`，文件权限为 `600`。生效时 Trojan 会短暂重载，其他用户可用原凭据重新连接。请把导出的配置只发给对应用户，并妥善保管 `.env`、证书私钥和状态卷备份。
 
 GitHub Pages 演示页预填 `admin / 123456`。演示操作使用浏览器中的示例数据，实际服务器使用部署时设置的 Web 账号。
 
 ## 接入客户端
 
-登录后台，打开「客户端配置」，选择客户端类型及能从客户端访问的服务器地址。
+登录后台，打开「客户端配置」，选择启用的代理用户、客户端类型及能从客户端访问的服务器地址。
 
 - **Shadowrocket 和 v2rayN**各有对应的导入格式。生成对应二维码扫码，或复制原始链接导入。
 - **Linux 服务器**下载 `trojan-client.json`。在 Debian 或 Ubuntu 客户端安装 `trojan`、`ca-certificates` 和 `curl`，给配置文件设置 `600` 权限，再启动 Trojan。
@@ -111,15 +162,17 @@ curl.exe --noproxy localhost --proxy socks5h://127.0.0.1:11080 -I https://www.go
 
 | 菜单 | 常用操作 |
 | --- | --- |
-| 代理概况 | 启停或重启代理，查看上下行趋势和磁盘占用，清空流量统计或服务日志 |
+| 代理概况 | 启停或重启代理，查看上下行趋势、宿主机 CPU 和状态卷文件系统使用率，清空流量统计或服务日志 |
 | 连接会话 | 断开会话，封禁或解除来源 IP/CIDR，分开控制 IPv4 和 IPv6 接入 |
 | 证书管理 | 查看签发来源、到期时间和续签结果，强制续签或重新导入 |
 | 连通性测试 | 跑预设站点，或输入自定义公网域名查看 HTTPS 状态和耗时 |
-| 客户端配置 | 生成二维码、分享链接和 Linux/Windows 配置 |
+| 客户端配置 | 新建、冻结、解冻或删除用户，按用户导出二维码、分享链接和 Linux/Windows 配置 |
 
 「最近 7 天接入 IP」按来源去重，显示最近连接时间、累计 TCP 次数和国家或地区。陌生来源可在表内直接封禁。TCP 次数包含探测和普通 HTTPS 回落，适合排查来源变化。IP 归属地由本地 SQLite 数据查询。[DB-IP 国家与地区数据](https://db-ip.com/db/lite.php)
 
 流量统计在内存保留最近 60 分钟。服务日志最多轮转 3 个文件，每个约 5 MiB，每天清理超过 7 天的日志。「强制清理」操作针对服务日志，七天接入记录按自己的保留期清理。
+
+「系统资源」显示宿主机的 CPU 使用百分比，以及服务数据卷所在文件系统的已用容量、总容量和使用百分比。代理缓存和日志各自显示实际占用字节数。
 
 ## IPv6-only 部署
 
@@ -164,4 +217,4 @@ docker compose up -d --build --wait
 docker compose ps
 ~~~
 
-从共用一套凭据的旧版升级时，保留代理配置，并在启动新版前补齐独立的 `ADMIN_USERNAME` 与 `ADMIN_PASSWORD`。如果旧版使用宿主机 cron 续证，可在新版自动续证接管后移除旧定时任务。正常停服用 `./bin/stop.sh` 或 `./bin/stop.ps1`，状态卷会保留。
+从单代理密码版本升级时，首次启动请保留旧 `.env` 的 `PROXY_USERNAME` 和 `PROXY_PASSWORD`，并配置独立的 Web 管理凭据。新版会把旧代理凭据迁入状态卷。确认后台出现原代理用户、原客户端能连接后，即可从 `.env` 移除这两项，以后在后台维护代理用户。如果旧版使用宿主机 cron 续证，可在新版自动续证接管后移除旧定时任务。正常停服用 `./bin/stop.sh` 或 `./bin/stop.ps1`，状态卷会保留。
