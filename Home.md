@@ -35,6 +35,35 @@ docker compose ps
 
 向导会询问证书模式、服务器地址、IPv6-only 选项、端口和两套凭据。密码输入不回显，按回车可随机生成。配置保存在权限为 `600` 的 `.env`。重复运行向导会沿用现有文件。手动配置时可复制 `.env.example`，再运行 `./bin/run.sh` 或 PowerShell 下的 `./bin/run.ps1`。
 
+### 手动配置示例
+
+向导可完成全部配置。需要手动维护时，在项目根目录执行 `cp .env.example .env`，再修改配置。以下域名是占位符，两套密码也须自行设置。
+
+~~~dotenv
+DOMAIN=proxy.example.com
+PUBLIC_IPV4=
+PUBLIC_IPV6=
+CERT_MODE=letsencrypt
+HTTP_PORT=80
+PROXY_PORT=443
+ADMIN_PORT=8443
+PROXY_USERNAME=proxy
+PROXY_PASSWORD='填写独立的代理密码'
+ADMIN_USERNAME=admin
+ADMIN_PASSWORD='填写独立的管理密码'
+~~~
+
+Linux 启动及检查
+
+~~~bash
+chmod 600 .env
+docker compose config --quiet
+./bin/run.sh
+docker compose ps
+~~~
+
+Windows PowerShell 的手动启动命令为 `.\bin\run.ps1`。只需构建镜像时使用 `./bin/build.sh` 或 `.\bin\build.ps1`。改变宿主机 HTTP 端口后，自动签发仍需要公网 TCP 80 转发到验证入口。
+
 ## 登录与账号
 
 构建完成后，打开向导输出的管理地址。IPv6 裸地址写在方括号内，例如 `https://[你的公网IPv6]:8443/`。
@@ -60,6 +89,7 @@ GitHub Pages 演示页预填 `admin / 123456`。演示操作使用浏览器中�
 Linux 启动及验证命令
 
 ~~~bash
+sudo apt update
 sudo apt install trojan ca-certificates curl
 chmod 600 trojan-client.json
 trojan -c trojan-client.json
@@ -108,7 +138,7 @@ PREFER_IPV6=1
 
 - **管理后台打不开**。先看 `docker compose ps`，确认 8443 已发布并且对应地址族的防火墙规则允许访问。用 IPv6 裸地址时记得方括号。
 - **首次登录遇到证书警告**。自动签发完成前会用临时自签证书。查看「证书管理」或服务日志，确认域名解析、公布的公网地址及 TCP 80 到达路径。
-- **证书快到期**。域名证书默认进入到期前 30 天时续签。裸 IP 模式使用约 6 天有效期的短期证书，续签窗口为到期前 2 天。后台「强制续签」会向证书机构提出新申请。
+- **证书快到期**。域名证书默认进入到期前 30 天时续签。裸 IP 模式使用约 6 天有效期的短期证书，续签窗口为到期前 2 天。后台每 12 小时检查一次续签条件。「强制续签」会立即向证书机构提出新申请，可以用 `./bin/renew_cert.sh` 手动触发常规检查。成功切换证书时，现有代理会话会断开，客户端需要重新连接。
 - **已有证书**。设 `CERT_MODE=manual`，将与配置地址匹配的 `fullchain.pem` 和 `privkey.pem` 放入 `cert/`，为容器 UID/GID `10001` 授予所需读取权限。更换后在后台点「重新导入」。
 - **客户端连不上**。核对客户端配置所选的地址、代理端口、代理密码和可信证书，检查 IPv4/IPv6 接入开关及来源封禁。先在后台跑连通性测试，再从客户端验证入口。
 - **站点返回 HTTP 403**。服务器已得到目标站点的 HTTP 响应，继续排查目标站点的访问策略。IPv6-only 部署测试仅 IPv4 站点时，先核对 DNS64/NAT64 和客户端的远端域名解析。
