@@ -126,11 +126,11 @@ docker compose -f compose.hub.yml ps gateway
 
 ## 已有部署升级 Docker Hub 镜像
 
-以下步骤将已有部署切换到 `expm02/trojan-docker:1.0.0`。在原部署目录执行，沿用原 Compose 项目名、配置文件、`.env` 和 `state` 命名卷，以保留代理用户、证书和运行设置。容器重建期间，现有代理会话会短暂断开。
+以下步骤将已有部署切换到 `expm02/trojan-docker:latest`。在原部署目录执行，沿用原 Compose 项目名、配置文件、`.env` 和 `state` 命名卷，以保留代理用户、证书和运行设置。容器重建期间，现有代理会话会短暂断开。
 
 ### 已在使用 Docker Hub 镜像
 
-在现有 `compose.hub.yml` 中把 `services.gateway.image` 改为 `expm02/trojan-docker:1.0.0`。若此前通过 `-p` 指定了项目名，或用了多个 `-f` 配置文件，继续沿用原参数，并确认 `config --images` 输出 `expm02/trojan-docker:1.0.0`。
+在现有 `compose.hub.yml` 中把 `services.gateway.image` 改为 `expm02/trojan-docker:latest`。原镜像引用带有固定版本或 `@sha256:…` 时，替换完整引用。若此前通过 `-p` 指定了项目名，或用了多个 `-f` 配置文件，继续沿用原参数，并确认 `config --images` 输出 `expm02/trojan-docker:latest`。
 
 ~~~bash
 docker compose -f compose.hub.yml config --images
@@ -139,7 +139,7 @@ docker compose -f compose.hub.yml up -d --no-build --wait gateway
 docker compose -f compose.hub.yml ps gateway
 ~~~
 
-`pull` 拉取 Compose 文件中指定的 `1.0.0`。随后的 `up` 应用这一镜像并等待健康检查通过。
+`pull` 从 Docker Hub 拉取 `latest`，`up` 使用该镜像重建容器并等待健康检查通过。之后再次更新时，直接重复这组命令即可。需要固定在 v1.0.0 的部署可继续使用 `expm02/trojan-docker:1.0.0`。
 
 ### 从源码构建切换到 Docker Hub 镜像
 
@@ -148,7 +148,7 @@ docker compose -f compose.hub.yml ps gateway
 ~~~yaml
 services:
   gateway:
-    image: expm02/trojan-docker:1.0.0
+    image: expm02/trojan-docker:latest
 ~~~
 
 在 Linux 上，把 `compose.image.yml` 追加到现有 `.env` 中的 `COMPOSE_FILE` 列表末尾。若原配置只使用默认的 `docker-compose.yml`，可设置 `COMPOSE_FILE=docker-compose.yml:compose.image.yml`。若一直通过 `-f` 传入文件，把 `-f compose.image.yml` 加到原列表末尾。保留已有 DNS64 等覆盖文件。如果旧版 `.env` 里有代理账密，按[升级与备份](#升级与备份)的步骤完成迁移。
@@ -160,19 +160,19 @@ docker compose up -d --no-build --wait gateway
 docker compose ps gateway
 ~~~
 
-`config --images` 中应看到 `expm02/trojan-docker:1.0.0`。以上示例使用 `.env` 中的 `COMPOSE_FILE`。若采用 `-f`，在每条命令中继续带上相同的文件参数。
+`config --images` 中应看到 `expm02/trojan-docker:latest`。以上示例使用 `.env` 中的 `COMPOSE_FILE`。若采用 `-f`，在每条命令中继续带上相同的文件参数。
 
 ### 确认升级生效
 
 1. 看 `docker compose ps gateway`，确认服务为 `healthy`。如果用 `compose.hub.yml` 部署，在 `docker compose` 后加 `-f compose.hub.yml`。项目名或文件有自定义时，继续带上相同的参数。
-2. 比较运行容器的镜像 ID 与刚拉取的 `1.0.0` 镜像 ID。两个 ID 相同，即运行的是该版本的镜像。
-3. 登录原管理地址，打开「代理概况 → 系统资源」。必要时刷新页面，确认内存显示**已用量、总量和使用率**，并与 CPU、磁盘一起刷新。确认原有代理用户仍可正常使用。
+2. 比较运行容器的镜像 ID 与刚拉取的 `latest` 镜像 ID。两个 ID 相同，表示容器已使用本次拉取的镜像。
+3. 登录原管理地址，在「客户端配置 → 客户端接入」确认 IPv4、IPv6 开关，在「连接会话 → 最近 7 天接入 IP」查看国家或地区和城市。首次下载归属地数据库需要时间。确认原有代理用户仍可正常使用。
 
 ~~~bash
 # 此处以 compose.hub.yml 为例，其他安装方式请使用原 Compose 参数。
 container=$(docker compose -f compose.hub.yml ps -q gateway)
 docker inspect --format '{{.Image}}' "$container"
-docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:1.0.0
+docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:latest
 ~~~
 
 ## 登录与账号
@@ -190,6 +190,8 @@ GitHub Pages 演示页预填 `admin / 123456`。演示操作使用浏览器中�
 ## 接入客户端
 
 登录后台，打开「客户端配置」，选择启用的代理用户、客户端类型及能从客户端访问的服务器地址。
+
+在页面顶部的「客户端接入」切换 IPv4 或 IPv6。开启后允许对应地址族接入，关闭后拒绝该地址族的新代理连接并断开现有代理会话。代理访问网站时的出口地址由服务器网络配置决定。
 
 - **Shadowrocket 和 v2rayN**各有对应的导入格式。生成对应二维码扫码，或复制原始链接导入。
 - **Linux 服务器**下载 `trojan-client.json`。在 Debian 或 Ubuntu 客户端安装 `trojan`、`ca-certificates` 和 `curl`，给配置文件设置 `600` 权限，再启动 Trojan。
@@ -221,12 +223,12 @@ curl.exe --noproxy localhost --proxy socks5h://127.0.0.1:11080 -I https://www.go
 | 菜单 | 常用操作 |
 | --- | --- |
 | 代理概况 | 启停或重启代理，查看上下行趋势、宿主机 CPU、内存和状态卷文件系统使用率，清空流量统计或服务日志 |
-| 连接会话 | 断开会话，封禁或解除来源 IP/CIDR，分开控制 IPv4 和 IPv6 接入 |
-| 证书管理 | 查看签发来源、到期时间和续签结果，强制续签或重新导入 |
+| 客户端配置 | 切换 IPv4 和 IPv6 客户端接入，管理用户，按用户导出二维码、分享链接和 Linux/Windows 配置 |
 | 连通性测试 | 跑预设站点，或输入自定义公网域名查看 HTTPS 状态和耗时 |
-| 客户端配置 | 新建、冻结、解冻或删除用户，按用户导出二维码、分享链接和 Linux/Windows 配置 |
+| 连接会话 | 断开会话，封禁或解除来源 IP/CIDR，查看最近 7 天的接入 IP 及归属地 |
+| 证书管理 | 查看签发来源、到期时间和续签结果，强制续签或重新导入 |
 
-「最近 7 天接入 IP」按来源去重，显示最近连接时间、累计 TCP 次数和国家或地区。陌生来源可在表内直接封禁。TCP 次数包含探测和普通 HTTPS 回落，适合排查来源变化。IP 归属地由本地 SQLite 数据查询。[DB-IP 国家与地区数据](https://db-ip.com/db/lite.php)
+「连接会话 → 最近 7 天接入 IP」按来源 IP 汇总成功建立的代理连接，显示最近连接时间、7 天累计连接次数和归属地。可在表中直接封禁陌生来源。归属地按本地 DB-IP 数据显示国家或地区及城市，缺少城市时显示国家或地区。城市为估算位置，仅供参考。 [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite)
 
 流量统计在内存保留最近 60 分钟。服务日志最多轮转 3 个文件，每个约 5 MiB，每天清理超过 7 天的日志。「强制清理」操作针对服务日志，七天接入记录按自己的保留期清理。
 
@@ -253,7 +255,7 @@ PREFER_IPV6=1
 - **首次登录遇到证书警告**。自动签发完成前会用临时自签证书。查看「证书管理」或服务日志，确认域名解析、公布的公网地址及 TCP 80 到达路径。
 - **证书快到期**。域名证书默认进入到期前 30 天时续签。裸 IP 模式使用约 6 天有效期的短期证书，续签窗口为到期前 2 天。后台每 12 小时检查一次续签条件。「强制续签」会立即向证书机构提出新申请，可以用 `./bin/renew_cert.sh` 手动触发常规检查。成功切换证书时，现有代理会话会断开，客户端需要重新连接。
 - **已有证书**。设 `CERT_MODE=manual`，将与配置地址匹配的 `fullchain.pem` 和 `privkey.pem` 放入 `cert/`，为容器 UID/GID `10001` 授予所需读取权限。更换后在后台点「重新导入」。
-- **客户端连不上**。核对客户端配置所选的地址、代理端口、代理密码和可信证书，检查 IPv4/IPv6 接入开关及来源封禁。先在后台跑连通性测试，再从客户端验证入口。
+- **客户端连不上**。核对客户端配置所选的地址、代理端口、代理密码和可信证书，检查「客户端配置 → 客户端接入」中的 IPv4/IPv6 开关及「连接会话」中的来源封禁。先在后台跑连通性测试，再从客户端验证入口。
 - **站点返回 HTTP 403**。服务器已得到目标站点的 HTTP 响应，继续排查目标站点的访问策略。IPv6-only 部署测试仅 IPv4 站点时，先核对 DNS64/NAT64 和客户端的远端域名解析。
 
 运行中的网关可用以下命令读取服务日志。

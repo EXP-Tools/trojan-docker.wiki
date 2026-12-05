@@ -54,8 +54,8 @@ python3 bin/deploy.py
 ## 更新现有部署
 
 1. 进入原部署目录，用原 Compose 参数查看 `docker compose ps gateway` 和 `docker compose config --images`。记录当前容器的镜像 ID 或摘要，保存原 `.env`、证书和状态卷备份。
-2. 若已使用 Docker Hub 镜像，将现有 `gateway` 的镜像引用改为 `expm02/trojan-docker:1.0.0`。用原 Compose 参数执行 `pull gateway`，再执行 `up -d --no-build --wait gateway`。
-3. 若当前镜像来自源码构建，添加 `compose.image.yml`，并保留原项目名、文件参数及状态卷。确认 `config --images` 已列出 `expm02/trojan-docker:1.0.0`，再拉取和启动。 [镜像切换步骤](https://github.com/EXP-Tools/trojan-docker/wiki#从源码构建切换到-docker-hub-镜像)
+2. 若已使用 Docker Hub 镜像，将现有 `gateway` 的完整镜像引用改为 `expm02/trojan-docker:latest`，包括替换原固定标签或摘要。用原 Compose 参数执行 `pull gateway`，再执行 `up -d --no-build --wait gateway`。
+3. 若当前镜像来自源码构建，添加 `compose.image.yml`，并保留原项目名、文件参数及状态卷。确认 `config --images` 已列出 `expm02/trojan-docker:latest`，再拉取和启动。 [镜像切换步骤](https://github.com/EXP-Tools/trojan-docker/wiki#从源码构建切换到-docker-hub-镜像)
 
 已有代理用户和证书随原 `state` 卷保留。单密码旧版升级时，首次启动保留原 `.env` 中的代理凭据，让它迁入状态卷。确认原客户端仍可连接后，可将这两项移出 `.env`，改用后台管理。
 
@@ -67,12 +67,13 @@ python3 bin/deploy.py
 docker compose -f compose.hub.yml ps gateway
 container=$(docker compose -f compose.hub.yml ps -q gateway)
 docker inspect --format '{{.Image}}' "$container"
-docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:1.0.0
+docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:latest
 ~~~
 
 - **镜像与容器**。`gateway` 应为 `healthy`，运行容器的镜像 ID 应与本次拉取的镜像 ID 一致。交付时记录 Docker Hub 摘要。
 - **HTTPS 管理页**。按照实际 `ADMIN_PORT` 访问后台，默认 `https://proxy.example.com:8443/`。使用裸 IPv6 时形如 `https://[2001:db8::1]:8443/`。浏览器通过 `PROXY_PORT`（默认 `443`）访问时，应跳转到管理入口。
 - **系统资源**。登录后打开「代理概况 → 系统资源」，检查 CPU、内存、磁盘读数。内存卡片应显示已用内存、总内存和百分比，大约每 4 秒和其他指标一起刷新。需要核对时，读取宿主机 `/proc/meminfo` 中的 `MemTotal` 和 `MemAvailable`。
+- **客户端接入和归属地**。在「客户端配置 → 客户端接入」确认 IPv4、IPv6 开关。在「连接会话 → 最近 7 天接入 IP」检查已建立代理连接的来源 IP 和归属地。数据库有城市数据时，显示国家或地区及城市。
 - **代理接入**。新装时在「客户端配置 → 代理用户」创建用户并导出配置。升级时先用现有客户端凭据验证接入，默认端口为 `443`。
 
 交付时说明实际运行的镜像摘要、后台地址及已完成的检查。若只验证了容器和 API，将浏览器验证单独标记为待完成。遇到启动失败，先用原 Compose 参数查看 `ps` 和网关日志。保留原配置和状态卷，按已记录的旧镜像恢复服务后，再定位升级问题。 [证书与故障排查](https://github.com/EXP-Tools/trojan-docker/wiki#证书与故障排查)
