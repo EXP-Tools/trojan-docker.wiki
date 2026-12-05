@@ -1,11 +1,12 @@
 通过 Docker Compose 部署 Trojan，并在 HTTPS 管理后台维护代理、证书和客户端配置。首次部署建议按下面的顺序操作。
 
-[在线交互演示](https://exp-tools.github.io/trojan-docker/) · [项目 README](https://github.com/EXP-Tools/trojan-docker#readme)
+[在线交互演示](https://exp-tools.github.io/trojan-docker/) · [项目 README](https://github.com/EXP-Tools/trojan-docker#readme) · [AI 安装与部署手册](https://github.com/EXP-Tools/trojan-docker/wiki/AI-Deployment)
 
 ## 目录
 
 - [首次部署](#首次部署)
 - [使用 Docker Hub 镜像](#使用-docker-hub-镜像)
+- [已有部署升级 Docker Hub 镜像](#已有部署升级-docker-hub-镜像)
 - [登录与账号](#登录与账号)
 - [接入客户端](#接入客户端)
 - [日常管理](#日常管理)
@@ -121,7 +122,57 @@ docker compose -f compose.hub.yml ps
 
 用示例中的默认端口部署后，管理地址是 `https://你的域名:8443/`。使用裸 IPv6 时，在地址两侧加方括号，例如 `https://[你的公网IPv6]:8443/`。如果修改了 `ADMIN_PORT`，打开对应的新端口。手动证书按下文放入 `cert/`，Let's Encrypt 模式需要公网 TCP 80 可达。
 
-更新镜像时，在原部署目录重新执行 `pull gateway` 和 `up -d --wait`，继续使用原项目名和命名卷，以保留用户和证书。
+以后更新镜像时，按下方的[已有部署升级步骤](#已有部署升级-docker-hub-镜像)操作。
+
+## 已有部署升级 Docker Hub 镜像
+
+在原部署目录执行，沿用原 Compose 项目名、配置文件、`.env` 和 `state` 命名卷，以保留代理用户、证书和运行设置。容器重建期间，现有代理会话会短暂断开。
+
+### 已在使用 Docker Hub 镜像
+
+以 `compose.hub.yml` 为例。若此前通过 `-p` 指定了项目名，或用了多个 `-f` 配置文件，继续沿用原参数。
+
+~~~bash
+docker compose -f compose.hub.yml pull gateway
+docker compose -f compose.hub.yml up -d --no-build --wait gateway
+docker compose -f compose.hub.yml ps gateway
+~~~
+
+`pull` 拉取 `expm02/trojan-docker:latest`。随后的 `up` 在服务所用镜像发生变化时重建容器，并等待健康检查通过。
+
+### 从源码构建切换到 Docker Hub 镜像
+
+在原部署目录保存 `compose.image.yml`，内容如下。
+
+~~~yaml
+services:
+  gateway:
+    image: expm02/trojan-docker:latest
+~~~
+
+在 Linux 上，把 `compose.image.yml` 追加到现有 `.env` 中的 `COMPOSE_FILE` 列表末尾。若原配置只使用默认的 `docker-compose.yml`，可设置 `COMPOSE_FILE=docker-compose.yml:compose.image.yml`。若一直通过 `-f` 传入文件，把 `-f compose.image.yml` 加到原列表末尾。保留已有 DNS64 等覆盖文件。如果旧版 `.env` 里有代理账密，按[升级与备份](#升级与备份)的步骤完成迁移。
+
+~~~bash
+docker compose config --images
+docker compose pull gateway
+docker compose up -d --no-build --wait gateway
+docker compose ps gateway
+~~~
+
+`config --images` 中应看到 `expm02/trojan-docker:latest`。以上示例使用 `.env` 中的 `COMPOSE_FILE`。若采用 `-f`，在每条命令中继续带上相同的文件参数。
+
+### 确认升级生效
+
+1. 看 `docker compose ps gateway`，确认服务为 `healthy`。如果用 `compose.hub.yml` 部署，在 `docker compose` 后加 `-f compose.hub.yml`。项目名或文件有自定义时，继续带上相同的参数。
+2. 比较运行容器的镜像 ID 与刚拉取的 `latest` 镜像 ID。两个 ID 相同，即运行的是刚拉取的镜像。
+3. 登录原管理地址，打开「代理概况 → 系统资源」。必要时刷新页面，确认内存显示**已用量、总量和使用率**，并与 CPU、磁盘一起刷新。确认原有代理用户仍可正常使用。
+
+~~~bash
+# 此处以 compose.hub.yml 为例，其他安装方式请使用原 Compose 参数。
+container=$(docker compose -f compose.hub.yml ps -q gateway)
+docker inspect --format '{{.Image}}' "$container"
+docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:latest
+~~~
 
 ## 登录与账号
 
@@ -168,7 +219,7 @@ curl.exe --noproxy localhost --proxy socks5h://127.0.0.1:11080 -I https://www.go
 
 | 菜单 | 常用操作 |
 | --- | --- |
-| 代理概况 | 启停或重启代理，查看上下行趋势、宿主机 CPU 和状态卷文件系统使用率，清空流量统计或服务日志 |
+| 代理概况 | 启停或重启代理，查看上下行趋势、宿主机 CPU、内存和状态卷文件系统使用率，清空流量统计或服务日志 |
 | 连接会话 | 断开会话，封禁或解除来源 IP/CIDR，分开控制 IPv4 和 IPv6 接入 |
 | 证书管理 | 查看签发来源、到期时间和续签结果，强制续签或重新导入 |
 | 连通性测试 | 跑预设站点，或输入自定义公网域名查看 HTTPS 状态和耗时 |
@@ -178,7 +229,9 @@ curl.exe --noproxy localhost --proxy socks5h://127.0.0.1:11080 -I https://www.go
 
 流量统计在内存保留最近 60 分钟。服务日志最多轮转 3 个文件，每个约 5 MiB，每天清理超过 7 天的日志。「强制清理」操作针对服务日志，七天接入记录按自己的保留期清理。
 
-「系统资源」显示宿主机的 CPU 使用百分比，以及服务数据卷所在文件系统的已用容量、总容量和使用百分比。代理缓存和日志各自显示实际占用字节数。
+「系统资源」显示宿主机的 CPU 使用百分比、内存已用量和总量，以及服务数据卷所在文件系统的已用容量和总容量。内存和磁盘都显示使用百分比，三项在同一次状态轮询中刷新，通常约每 4 秒一次。代理缓存和日志各自显示实际占用字节数。
+
+内存读数来自 Linux 的 `/proc/meminfo`。已用量等于 `MemTotal - MemAvailable`，使用率等于已用量除以总量。`MemAvailable` 会计入可回收的缓存，可用 `grep -E '^Mem(Total|Available):' /proc/meminfo` 核对总量和可用量。
 
 ## IPv6-only 部署
 
@@ -216,7 +269,7 @@ docker compose run --rm --no-deps --entrypoint tail gateway -n 80 /var/lib/troja
 
 ## 升级与备份
 
-备份 `.env`、手动证书和 Compose 状态卷。保留原 Compose 项目名，更新代码后在项目目录运行下列命令。
+备份 `.env`、手动证书和 Compose 状态卷。使用预构建镜像的部署请按[已有部署升级 Docker Hub 镜像](#已有部署升级-docker-hub-镜像)更新。继续从源码构建时，保留原 Compose 项目名，更新代码后在项目目录运行下列命令。
 
 ~~~bash
 docker compose up -d --build --wait
