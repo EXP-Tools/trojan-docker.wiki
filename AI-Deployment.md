@@ -1,6 +1,6 @@
 # AI 安装与部署手册
 
-这页供在用户指定服务器上安装、升级或验证 trojan-docker 的 AI 助手使用。代码位于 GitHub，`v1.0.0` 对应的预构建镜像是 `expm02/trojan-docker:1.0.0`。 [v1.0.0 Release](https://github.com/EXP-Tools/trojan-docker/releases/tag/v1.0.0) · [Docker Hub](https://hub.docker.com/r/expm02/trojan-docker/tags) · [Wiki 首页](https://github.com/EXP-Tools/trojan-docker/wiki)
+这页供在用户指定服务器上安装、升级或验证 trojan-docker 的 AI 助手使用。代码位于 GitHub，`v1.2.0` 对应的预构建镜像是 `expm02/trojan-docker:1.2.0`。 [v1.2.0 Release](https://github.com/EXP-Tools/trojan-docker/releases/tag/v1.2.0) · [Docker Hub](https://hub.docker.com/r/expm02/trojan-docker/tags) · [Wiki 首页](https://github.com/EXP-Tools/trojan-docker/wiki)
 
 ## 开始前确认输入
 
@@ -26,7 +26,7 @@ docker compose version
 
 ### 使用 Docker Hub 镜像
 
-1. 把 `.env` 示例和完整的 `compose.hub.yml` 复制到同一个部署目录。 [Docker Hub 部署示例](https://github.com/EXP-Tools/trojan-docker/wiki#使用-docker-hub-镜像)
+1. 在新部署目录下载两个 v1.2.0 附件。环境变量模板下载为 `default.env.example`，将其重命名为 `.env`。 [下载 compose.hub.yml](https://github.com/EXP-Tools/trojan-docker/releases/download/v1.2.0/compose.hub.yml) · [下载 .env.example](https://github.com/EXP-Tools/trojan-docker/releases/download/v1.2.0/default.env.example)
 2. 用目标服务器的公开地址、证书模式、端口和 Web 管理凭据填写 `.env`；示例中的 `proxy.example.com` 是占位域名。状态卷挂载到容器的 `/var/lib/trojan-gateway`。
 3. 从部署目录执行下列命令。已有部署使用自定义项目名时，在每条 `docker compose` 命令中继续传入原 `-p` 参数。
 
@@ -54,8 +54,8 @@ python3 bin/deploy.py
 ## 更新现有部署
 
 1. 进入原部署目录，用原 Compose 参数查看 `docker compose ps gateway` 和 `docker compose config --images`。记录当前容器的镜像 ID 或摘要，保存原 `.env`、证书和状态卷备份。
-2. 若已使用 Docker Hub 镜像，将现有 `gateway` 的完整镜像引用改为 `expm02/trojan-docker:latest`，包括替换原固定标签或摘要。用原 Compose 参数执行 `pull gateway`，再执行 `up -d --no-build --wait gateway`。
-3. 若当前镜像来自源码构建，添加 `compose.image.yml`，并保留原项目名、文件参数及状态卷。确认 `config --images` 已列出 `expm02/trojan-docker:latest`，再拉取和启动。 [镜像切换步骤](https://github.com/EXP-Tools/trojan-docker/wiki#从源码构建切换到-docker-hub-镜像)
+2. 若已使用 Docker Hub 镜像，将现有 `gateway` 的完整镜像引用改为 `expm02/trojan-docker:1.2.0`，包括替换原固定标签或摘要。若有多个 Compose 文件，修改实际生效的 `image` 引用。用原 Compose 参数执行 `pull gateway`，再执行 `up -d --no-build --wait gateway`。
+3. 若当前镜像来自源码构建，添加 `compose.image.yml`，并保留原项目名、文件参数及状态卷。确认 `config --images` 已列出 `expm02/trojan-docker:1.2.0`，再拉取和启动。 [镜像切换步骤](https://github.com/EXP-Tools/trojan-docker/wiki#从源码构建切换到-docker-hub-镜像)
 
 已有代理用户和证书随原 `state` 卷保留。单密码旧版升级时，首次启动保留原 `.env` 中的代理凭据，让它迁入状态卷。确认原客户端仍可连接后，可将这两项移出 `.env`，改用后台管理。
 
@@ -67,11 +67,11 @@ python3 bin/deploy.py
 docker compose -f compose.hub.yml ps gateway
 container=$(docker compose -f compose.hub.yml ps -q gateway)
 docker inspect --format '{{.Image}}' "$container"
-docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:latest
+docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:1.2.0
 ~~~
 
 - **镜像与容器**。`gateway` 应为 `healthy`，运行容器的镜像 ID 应与本次拉取的镜像 ID 一致。交付时记录 Docker Hub 摘要。
-- **HTTPS 管理页**。按照实际 `ADMIN_PORT` 访问后台，默认 `https://proxy.example.com:8443/`。使用裸 IPv6 时形如 `https://[2001:db8::1]:8443/`。浏览器通过 `PROXY_PORT`（默认 `443`）访问时，应跳转到管理入口。
+- **HTTPS 管理页**。按照实际 `ADMIN_PORT` 访问后台，默认 `https://proxy.example.com:8443/`。确认登录页标题为「海伦の禁書目録」。使用裸 IPv6 时形如 `https://[2001:db8::1]:8443/`。浏览器通过 `PROXY_PORT`（默认 `443`）访问时，应跳转到管理入口。
 - **系统资源**。登录后打开「代理概况 → 系统资源」，检查 CPU、内存、磁盘读数。内存卡片应显示已用内存、总内存和百分比，大约每 4 秒和其他指标一起刷新。需要核对时，读取宿主机 `/proc/meminfo` 中的 `MemTotal` 和 `MemAvailable`。
 - **客户端接入与会话**。在「客户端配置 → 客户端接入」确认 IPv4、IPv6 开关。在「连接会话」确认三张表。使用现有代理账号发起一次真实连接，在「最近 7 天接入会话」核对来源 IP 和「连接账号」。升级前的历史仍保留，账号列显示「未记录」。归属地按可用数据显示国家或地区及城市。
 - **代理接入**。新装时在「客户端配置 → 代理用户」创建用户并导出配置。升级时先用现有客户端凭据验证接入，默认端口为 `443`。

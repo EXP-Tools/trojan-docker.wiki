@@ -1,6 +1,6 @@
 通过 Docker Compose 部署 Trojan，并在 HTTPS 管理后台维护代理、证书和客户端配置。首次部署建议按下面的顺序操作。
 
-[v1.0.0 Release](https://github.com/EXP-Tools/trojan-docker/releases/tag/v1.0.0) · [在线交互演示](https://exp-tools.github.io/trojan-docker/) · [项目 README](https://github.com/EXP-Tools/trojan-docker#readme) · [AI 安装与部署手册](https://github.com/EXP-Tools/trojan-docker/wiki/AI-Deployment)
+[v1.2.0 Release](https://github.com/EXP-Tools/trojan-docker/releases/tag/v1.2.0) · [在线交互演示](https://exp-tools.github.io/trojan-docker/) · [项目 README](https://github.com/EXP-Tools/trojan-docker#readme) · [AI 安装与部署手册](https://github.com/EXP-Tools/trojan-docker/wiki/AI-Deployment)
 
 ## 目录
 
@@ -74,63 +74,29 @@ Windows PowerShell 的手动启动命令为 `.\bin\run.ps1`。只需构建镜像
 
 ## 使用 Docker Hub 镜像
 
-`v1.0.0` 对应的镜像是 `expm02/trojan-docker:1.0.0`，适用于 `linux/amd64`。在独立部署目录保存上面的 `.env` 示例，替换域名和 Web 密码，再把下面的内容保存为 `compose.hub.yml`，即可从该目录部署。 [Docker Hub 1.0.0](https://hub.docker.com/r/expm02/trojan-docker/tags?name=1.0.0)
+固定版本镜像为 `expm02/trojan-docker:1.2.0`，适用于 `linux/amd64`。[下载 compose.hub.yml](https://github.com/EXP-Tools/trojan-docker/releases/download/v1.2.0/compose.hub.yml) · [下载 .env.example](https://github.com/EXP-Tools/trojan-docker/releases/download/v1.2.0/default.env.example) · [Docker Hub 1.2.0](https://hub.docker.com/r/expm02/trojan-docker/tags?name=1.2.0)
 
-~~~yaml
-services:
-  gateway:
-    image: expm02/trojan-docker:1.0.0
-    init: true
-    restart: unless-stopped
-    read_only: true
-    cap_drop: [ALL]
-    security_opt: [no-new-privileges:true]
-    env_file: .env
-    ports:
-      - "${HTTP_PORT:-80}:8080"
-      - "${PROXY_PORT:-443}:4443"
-      - "${ADMIN_PORT:-8443}:8443"
-    volumes:
-      - state:/var/lib/trojan-gateway
-      - ./cert:/cert-import:ro
-    tmpfs:
-      - /run/trojan:uid=10001,gid=10001,mode=0700,size=32m
-      - /tmp:uid=10001,gid=10001,mode=0700,size=16m
-    logging:
-      driver: none
-    healthcheck:
-      test: [CMD, curl, --fail, --silent, "http://127.0.0.1:9000/health"]
-      interval: 10s
-      timeout: 3s
-      retries: 3
-      start_period: 10s
-
-volumes:
-  state:
-
-networks:
-  default:
-    enable_ipv6: true
-~~~
+1. 新建部署目录，把两份文件放在同一目录。下载的环境变量模板文件名为 `default.env.example`，将它重命名为 `.env`。
+2. 在 `.env` 填写自己的 `DOMAIN`，或清空域名并填写公网 `PUBLIC_IPV4`、`PUBLIC_IPV6` 中可用的地址。设置 `ADMIN_USERNAME` 和独立的 `ADMIN_PASSWORD`。使用 Let's Encrypt 时，配置的地址需要能从公网访问 TCP 80。手动证书按[证书与故障排查](#证书与故障排查)放入 `cert/`。
+3. 在部署目录执行以下命令，确认列出的镜像为 `expm02/trojan-docker:1.2.0`，启动后 `gateway` 为 `healthy`。
 
 ~~~bash
 chmod 600 .env
+docker compose -f compose.hub.yml config --images
 docker compose -f compose.hub.yml pull gateway
 docker compose -f compose.hub.yml up -d --no-build --wait gateway
 docker compose -f compose.hub.yml ps gateway
 ~~~
 
-用示例中的默认端口部署后，管理地址是 `https://你的域名:8443/`。使用裸 IPv6 时，在地址两侧加方括号，例如 `https://[你的公网IPv6]:8443/`。如果修改了 `ADMIN_PORT`，打开对应的新端口。手动证书按下文放入 `cert/`，Let's Encrypt 模式需要公网 TCP 80 可达。
-
-以后更新镜像时，按下方的[已有部署升级步骤](#已有部署升级-docker-hub-镜像)操作。
+按[管理后台端口](#管理后台端口)打开 HTTPS 后台并登录。在「客户端配置 → 代理用户」创建代理账号，再导出客户端配置。
 
 ## 已有部署升级 Docker Hub 镜像
 
-以下步骤将已有部署切换到 `expm02/trojan-docker:latest`。在原部署目录执行，沿用原 Compose 项目名、配置文件、`.env` 和 `state` 命名卷，以保留代理用户、证书和运行设置。容器重建期间，现有代理会话会短暂断开。
+升级到 `expm02/trojan-docker:1.2.0` 前，备份原 `.env`、手动证书和 `state` 命名卷。在原部署目录执行，沿用原 Compose 项目名、配置文件参数、`.env` 和状态卷，以保留代理用户、会话历史、证书和运行设置。容器重建期间，现有代理会话会短暂断开。
 
 ### 已在使用 Docker Hub 镜像
 
-在现有 `compose.hub.yml` 中把 `services.gateway.image` 改为 `expm02/trojan-docker:latest`。原镜像引用带有固定版本或 `@sha256:…` 时，替换完整引用。若此前通过 `-p` 指定了项目名，或用了多个 `-f` 配置文件，继续沿用原参数，并确认 `config --images` 输出 `expm02/trojan-docker:latest`。
+将当前生效的 Compose 文件中 `services.gateway.image` 的完整引用（包括旧版本或摘要）替换为 `expm02/trojan-docker:1.2.0`。如果用多个 `-f` 文件，请检查最后生效的覆盖文件。保留原来的 `-p` 和 `-f` 参数，并确认 `config --images` 输出 `expm02/trojan-docker:1.2.0`。
 
 ~~~bash
 docker compose -f compose.hub.yml config --images
@@ -139,7 +105,7 @@ docker compose -f compose.hub.yml up -d --no-build --wait gateway
 docker compose -f compose.hub.yml ps gateway
 ~~~
 
-`pull` 从 Docker Hub 拉取 `latest`，`up` 使用该镜像重建容器并等待健康检查通过。之后再次更新时，直接重复这组命令即可。需要固定在 v1.0.0 的部署可继续使用 `expm02/trojan-docker:1.0.0`。
+`pull` 拉取 `1.2.0`，`up` 使用拉取的镜像重建容器并等待健康检查。需要跟随 `latest` 的部署可以使用 `expm02/trojan-docker:latest`，后续更新时重复 `pull` 和 `up`。
 
 ### 从源码构建切换到 Docker Hub 镜像
 
@@ -148,7 +114,7 @@ docker compose -f compose.hub.yml ps gateway
 ~~~yaml
 services:
   gateway:
-    image: expm02/trojan-docker:latest
+    image: expm02/trojan-docker:1.2.0
 ~~~
 
 在 Linux 上，把 `compose.image.yml` 追加到现有 `.env` 中的 `COMPOSE_FILE` 列表末尾。若原配置只使用默认的 `docker-compose.yml`，可设置 `COMPOSE_FILE=docker-compose.yml:compose.image.yml`。若一直通过 `-f` 传入文件，把 `-f compose.image.yml` 加到原列表末尾。保留已有 DNS64 等覆盖文件。如果旧版 `.env` 里有代理账密，按[升级与备份](#升级与备份)的步骤完成迁移。
@@ -160,19 +126,19 @@ docker compose up -d --no-build --wait gateway
 docker compose ps gateway
 ~~~
 
-`config --images` 中应看到 `expm02/trojan-docker:latest`。以上示例使用 `.env` 中的 `COMPOSE_FILE`。若采用 `-f`，在每条命令中继续带上相同的文件参数。
+本例的 `config --images` 应显示 `expm02/trojan-docker:1.2.0`。以上示例使用 `.env` 中的 `COMPOSE_FILE`。若采用 `-f`，在每条命令中继续带上相同的文件参数。
 
 ### 确认升级生效
 
 1. 看 `docker compose ps gateway`，确认服务为 `healthy`。如果用 `compose.hub.yml` 部署，在 `docker compose` 后加 `-f compose.hub.yml`。项目名或文件有自定义时，继续带上相同的参数。
-2. 比较运行容器的镜像 ID 与刚拉取的 `latest` 镜像 ID。两个 ID 相同，表示容器已使用本次拉取的镜像。
-3. 登录原管理地址，在「客户端配置 → 客户端接入」确认 IPv4、IPv6 开关，在「连接会话」确认「已封禁 IP」「最近 7 天接入会话」「当前活动会话」三张表。用原有代理账号发起一次连接，并在历史表中核对账号。首次下载归属地数据库需要时间。
+2. 比较运行容器的镜像 ID 与刚拉取的 `1.2.0` 镜像 ID。两个 ID 相同，表示容器已使用本次拉取的镜像。
+3. 登录原管理地址，确认登录页为「海伦の禁書目録」。在「客户端配置 → 客户端接入」确认 IPv4、IPv6 开关，在「连接会话」确认「已封禁 IP」「最近 7 天接入会话」「当前活动会话」三张表。用原有代理账号发起一次连接，并在历史表中核对账号。首次下载归属地数据库需要时间。
 
 ~~~bash
 # 此处以 compose.hub.yml 为例，其他安装方式请使用原 Compose 参数。
 container=$(docker compose -f compose.hub.yml ps -q gateway)
 docker inspect --format '{{.Image}}' "$container"
-docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:latest
+docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-docker:1.2.0
 ~~~
 
 ## 登录与账号
