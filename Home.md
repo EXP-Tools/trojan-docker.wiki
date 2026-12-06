@@ -177,6 +177,8 @@ docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-dock
 
 ## 登录与账号
 
+![海伦的秘密花园登录页（在线演示）](https://raw.githubusercontent.com/EXP-Tools/trojan-docker/925cc484cbb6dac22914d35c5c18a21d7e5f3e56/docs/screenshots/login.jpg)
+
 打开管理地址，用 `.env` 中的 `ADMIN_USERNAME` 和 `ADMIN_PASSWORD` 登录。进入「客户端配置 → 代理用户」。
 
 1. **创建**。输入用户名称。代理密码可以自己填写，或留空由后台随机生成。每个用户使用独立密码，代理密码与 Web 管理密码必须不同。
