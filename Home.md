@@ -177,9 +177,9 @@ docker image inspect --format '{{.Id}} {{json .RepoDigests}}' expm02/trojan-dock
 
 ## 登录与账号
 
-![海伦的禁书目录登录页（在线演示）](https://raw.githubusercontent.com/EXP-Tools/trojan-docker/28666efc50da0bc001b022cd6d5c5b00203c15bd/docs/screenshots/login.jpg)
+![海伦の禁書目録登录页（在线演示）](https://raw.githubusercontent.com/EXP-Tools/trojan-docker/7f93b51da69960a937179fae6120c81cd25b6a68/docs/screenshots/login.jpg)
 
-打开管理地址，用 `.env` 中的 `ADMIN_USERNAME` 和 `ADMIN_PASSWORD` 登录。进入「客户端配置 → 代理用户」。
+打开管理地址，在「海伦の禁書目録」用 `.env` 中的 `ADMIN_USERNAME` 和 `ADMIN_PASSWORD` 登录。进入「客户端配置 → 代理用户」。
 
 1. **创建**。输入用户名称。代理密码可以自己填写，或留空由后台随机生成。每个用户使用独立密码，代理密码与 Web 管理密码必须不同。
 2. **冻结和解冻**。点击该用户的「冻结」，其原有二维码、链接和配置随即无法接入。点击「解冻」后，可用原密码连接。
